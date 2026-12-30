@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Party Queue — ต่อคิวเพลง YouTube</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- QRCode.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Firebase Compat SDK CDN -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <style>
+    :root {
+      --bg: #0b0d14;
+      --bg-elevated: #141824;
+      --bg-card: #1a2030;
+      --bg-hover: #232b40;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f3f5fa;
+      --text-muted: #9aa3b8;
+      --accent: #ff4d6d;
+      --accent-glow: rgba(255, 77, 109, 0.35);
+      --accent-2: #00d4aa;
+      --warning: #ffb703;
+      --danger: #ff5c5c;
+      --radius: 16px;
+      --radius-sm: 12px;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      background: radial-gradient(circle at top left, #171c2e 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: 'Prompt', system-ui, -apple-system, sans-serif;
+      line-height: 1.5;
+    }
+
+    button, input {
+      font-family: inherit;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Config Warning Banner */
+    .config-banner {
+      background: rgba(255, 183, 3, 0.14);
+      border-bottom: 1px solid rgba(255, 183, 3, 0.35);
+      color: #ffd166;
+      padding: 10px 18px;
+      font-size: 0.9rem;
+      text-align: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    /* Toast */
+    .toast-container {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      width: min(92vw, 420px);
+    }
+
+    .toast {
+      background: #1f2638;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 14px 18px;
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      font-size: 0.95rem;
+      font-weight: 500;
+      text-align: center;
+      animation: slideUp 0.25s ease;
+    }
+
+    .toast.success {
+      border-color: rgba(0, 212, 170, 0.45);
+      background: #102a27;
+      color: #7ef7dc;
+    }
+
+    .toast.error {
+      border-color: rgba(255, 92, 92, 0.45);
+      background: #2f161b;
+      color: #ff9c9c;
+    }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      background: rgba(11, 13, 20, 0.72);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.2rem;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .status-pill .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--warning);
+    }
+
+    .status-pill.online .dot {
+      background: var(--accent-2);
+      box-shadow: 0 0 8px var(--accent-2);
+    }
+
+    .status-pill.offline .dot {
+      background: var(--danger);
+    }
+
+    /* ===========================
+       HOST MODE (Tablet / Desktop)
+       =========================== */
+    .host-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.85fr) minmax(320px, 1fr);
+      gap: 18px;
+      padding: 18px;
+      max-width: 1680px;
+      margin: 0 auto;
+      min-height: calc(100vh - 64px);
+    }
+
+    .host-main {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .player-card {
+      background: #000;
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      position: relative;
+      aspect-ratio: 16 / 9;
+      width: 100%;
+    }
+
+    #yt-player {
+      width: 100%;
+      height: 100%;
+    }
+
+    .player-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(145deg, rgba(11, 13, 20, 0.92), rgba(20, 24, 36, 0.88));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      text-align: center;
+      padding: 24px;
+      z-index: 10;
+    }
+
+    .player-overlay h2 {
+      font-size: clamp(1.3rem, 2.4vw, 1.9rem);
+      font-weight: 600;
+    }
+
+    .player-overlay p {
+      color: var(--text-muted);
+      font-size: 0.98rem;
+      max-width: 440px;
+    }
+
+    .now-playing-bar {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .now-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .now-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--accent);
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .now-title {
+      font-size: 1.15rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .now-meta {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .host-controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 13px 20px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, opacity 0.15s ease;
+      min-height: 48px;
+      user-select: none;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #ff4d6d, #ff2a54);
+      color: #fff;
+      box-shadow: 0 6px 20px var(--accent-glow);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+
+    .btn-secondary {
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--bg-hover);
+    }
+
+    .btn-danger-ghost {
+      background: rgba(255, 92, 92, 0.12);
+      color: #ff8e8e;
+      border: 1px solid rgba(255, 92, 92, 0.25);
+      min-height: 42px;
+      padding: 8px 14px;
+      font-size: 0.9rem;
+    }
+
+    .btn-danger-ghost:hover:not(:disabled) {
+      background: rgba(255, 92, 92, 0.24);
+    }
+
+    .btn-lg {
+      padding: 16px 32px;
+      font-size: 1.15rem;
+      border-radius: 16px;
+      min-height: 58px;
+    }
+
+    /* Sidebar (Queue + QR) */
+    .host-sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .panel {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .panel-title {
+      font-size: 1.05rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      background: rgba(255, 77, 109, 0.18);
+      color: #ff8ea3;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    /* Queue List */
+    .queue-panel {
+      flex: 1;
+      min-height: 260px;
+      max-height: 56vh;
+    }
+
+    .queue-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .queue-list::-webkit-scrollbar {
+      width: 6px;
+    }
+    .queue-list::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+    }
+
+    .queue-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: background 0.15s ease;
+    }
+
+    .queue-item:hover {
+      background: var(--bg-hover);
+    }
+
+    .queue-index {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      width: 22px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .queue-thumb {
+      width: 72px;
+      height: 44px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: #0e111a;
+      flex-shrink: 0;
+    }
+
+    .queue-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .queue-song-title {
+      font-size: 0.95rem;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .queue-requester {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .queue-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 28px 14px;
+      font-size: 0.95rem;
+    }
+
+    /* QR Panel */
+    .qr-panel {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .qr-box {
+      background: #ffffff;
+      padding: 10px;
+      border-radius: 14px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .qr-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .qr-info h3 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .qr-info p {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .qr-url {
+      font-size: 0.74rem;
+      color: #7c879f;
+      word-break: break-all;
+      background: var(--bg-card);
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    /* ===========================
+       GUEST MODE (Mobile-first)
+       =========================== */
+    .guest-container {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 16px 16px 60px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .guest-hero {
+      text-align: center;
+      padding: 8px 0 4px;
+    }
+
+    .guest-hero h1 {
+      font-size: 1.55rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .guest-hero p {
+      font-size: 0.92rem;
+      color: var(--text-muted);
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .form-label {
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: #d6dcec;
+    }
+
+    .form-input {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 14px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .form-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(255, 77, 109, 0.2);
+    }
+
+    .form-hint {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .guest-submit {
+      width: 100%;
+      min-height: 54px;
+      font-size: 1.08rem;
+    }
+
+    .guest-now-card {
+      background: linear-gradient(135deg, rgba(255, 77, 109, 0.14), rgba(20, 24, 36, 0.9));
+      border: 1px solid rgba(255, 77, 109, 0.3);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* Responsive Tablet Portrait / Small Screen */
+    @media (max-width: 980px) {
+      .host-layout {
+        grid-template-columns: 1fr;
+      }
+      .queue-panel {
+        max-height: 420px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- แถบแจ้งเตือนหากยังไม่ได้ตั้งค่า Firebase -->
+  <div id="config-banner" class="config-banner hidden">
+    <span>⚠️ กรุณาแทนที่ค่า <code>firebaseConfig</code> ในไฟล์ <code>index.html</code> ก่อนใช้งานจริง</span>
+  </div>
+
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>Party Queue</span>
+    </div>
+    <div id="connection-status" class="status-pill">
+      <span class="dot"></span>
+      <span id="connection-text">กำลังเชื่อมต่อ...</span>
+    </div>
+  </header>
+
+  <!-- ===========================
+       โหมดหน้าจอหลัก (HOST MODE)
+       =========================== -->
+  <main id="host-view" class="host-layout hidden">
+    <section class="host-main">
+      <div class="player-card">
+        <div id="yt-player"></div>
+        <div id="player-overlay" class="player-overlay">
+          <h2 id="overlay-title">พร้อมเปิดเพลงแล้ว!</h2>
+          <p id="overlay-desc">แตะปุ่มด้านล่างเพื่อปลดล็อกเสียงและเริ่มเล่นเพลงแรกในคิวอัตโนมัติ</p>
+          <button id="btn-start-host" class="btn btn-primary btn-lg">
+            ▶ เริ่มเล่นเพลงแรก
+          </button>
+        </div>
+      </div>
+
+      <div class="now-playing-bar">
+        <div class="now-info">
+          <div class="now-label">กำลังเล่นตอนนี้</div>
+          <div id="host-now-title" class="now-title">ยังไม่มีเพลงกำลังเล่น</div>
+          <div id="host-now-meta" class="now-meta">สแกน QR Code เพื่อเพิ่มเพลงเข้าคิว</div>
+        </div>
+        <div class="host-controls">
+          <button id="btn-skip" class="btn btn-secondary" disabled>
+            ⏭ ข้ามเพลง
+          </button>
+          <button id="btn-play-next-manual" class="btn btn-primary">
+            ▶ เล่นเพลงถัดไป
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="host-sidebar">
+      <!-- รายการคิวเพลง -->
+      <div class="panel queue-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span>คิวเพลงที่รอเล่น</span>
+            <span id="host-queue-count" class="badge">0</span>
+          </div>
+          <button id="btn-clear-queue" class="btn btn-danger-ghost hidden">ล้างคิว</button>
+        </div>
+        <div id="host-queue-list" class="queue-list">
+          <div class="empty-state">ยังไม่มีเพลงในคิว<br />สแกน QR Code เพื่อขอเพลงได้เลย</div>
+        </div>
+      </div>
+
+      <!-- QR Code สำหรับสแกนเข้า Guest Mode -->
+      <div class="panel qr-panel">
+        <div id="qrcode" class="qr-box"></div>
+        <div class="qr-info">
+          <h3>สแกนเพื่อขอเพลง 📱</h3>
+          <p>เปิดกล้องมือถือสแกน QR Code นี้เพื่อเพิ่มเพลง YouTube เข้าคิวได้ทันที</p>
+          <div id="guest-url-display" class="qr-url"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ===========================
+       โหมดมือถือคนสแกน (GUEST MODE)
+       =========================== -->
+  <main id="guest-view" class="guest-container hidden">
+    <div class="guest-hero">
+      <h1>ส่งเพลงเข้าคิว 🎶</h1>
+      <p>วางลิงก์จาก YouTube แล้วกดเพิ่มเพลงได้เลย</p>
+    </div>
+
+    <!-- ฟอร์มขอเพลง -->
+    <section class="panel">
+      <form id="guest-form" autocomplete="off">
+        <div class="form-group">
+          <label for="input-url" class="form-label">ลิงก์ YouTube</label>
+          <input
+            type="url"
+            id="input-url"
+            class="form-input"
+            placeholder="https://youtu.be/... หรือ youtube.com/watch?v=..."
+            required
+          />
+          <span class="form-hint">รองรับลิงก์ watch?v=, youtu.be/ และ YouTube Shorts</span>
+        </div>
+
+        <div class="form-group">
+          <label for="input-name" class="form-label">ชื่อผู้ขอเพลง (ไม่บังคับ)</label>
+          <input
+            type="text"
+            id="input-name"
+            class="form-input"
+            placeholder="เช่น โต๊ะ 4, มินท์, พี่เอก"
+            maxlength="40"
+          />
+        </div>
+
+        <button id="btn-add-song" type="submit" class="btn btn-primary guest-submit">
+          ➕ เพิ่มเพลงเข้าคิว
+        </button>
+      </form>
+    </section>
+
+    <!-- เพลงที่กำลังเล่น -->
+    <section id="guest-now-section" class="guest-now-card hidden">
+      <img id="guest-now-thumb" class="queue-thumb" src="" alt="thumbnail" />
+      <div class="queue-text">
+        <div class="now-label">กำลังเล่นอยู่ตอนนี้</div>
+        <div id="guest-now-title" class="queue-song-title">-</div>
+        <div id="guest-now-requester" class="queue-requester"></div>
+      </div>
+    </section>
+
+    <!-- คิวเพลงปัจจุบัน -->
+    <section class="panel">
+      <div class="panel-header">
+        <div class="panel-title">
+          <span>คิวเพลงถัดไป</span>
+          <span id="guest-queue-count" class="badge">0</span>
+        </div>
+      </div>
+      <div id="guest-queue-list" class="queue-list">
+        <div class="empty-state">ยังไม่มีเพลงในคิว เป็นคนแรกที่ขอเพลงเลย!</div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script>
+    // === ใส่ FIREBASE CONFIG ตรงนี้ ===
+    const firebaseConfig = {
+      apiKey: "AIzaSyBXPkeoIKSQTBMV8Y4q7qDYk1kFE9HN4NU",
+      authDomain: "queue-43784.firebaseapp.com",
+      databaseURL: "https://queue-43784-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "queue-43784",
+      storageBucket: "queue-43784.firebasestorage.app",
+      messagingSenderId: "962826162360",
+      appId: "1:962826162360:web:8342cc07b47e93c886e44d",
+      measurementId: "G-314M6DP915"
+    };
+    // ===================================
+
+    const isPlaceholderConfig =
+      !firebaseConfig.apiKey ||
+      firebaseConfig.apiKey === "YOUR_API_KEY" ||
+      !firebaseConfig.databaseURL ||
+      firebaseConfig.databaseURL === "YOUR_DATABASE_URL" ||
+      firebaseConfig.databaseURL.includes("YOUR_PROJECT_ID");
+
+    if (isPlaceholderConfig) {
+      document.getElementById("config-banner").classList.remove("hidden");
+    }
+
+    // ตรวจสอบโหมดจาก URL (?mode=guest)
+    const params = new URLSearchParams(window.location.search);
+    const isGuestMode = params.get("mode") === "guest";
+
+    // ตัวแปรสถานะ
+    let db = null;
+    let queueRef = null;
+    let nowPlayingRef = null;
+    let currentQueue = []; // [{ key, videoId, title, requester, addedAt }]
+    let currentNowPlaying = null;
+    let hostStarted = false;
+    let ytPlayer = null;
+    let ytReady = false;
+    let isAdvancing = false;
+
+    // ฟังก์ชันช่วยเหลือ
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      el.className = `toast ${type}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transition = "opacity 0.25s ease";
+        setTimeout(() => el.remove(), 260);
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function setConnectionStatus(online, text) {
+      const pill = document.getElementById("connection-status");
+      const label = document.getElementById("connection-text");
+      pill.classList.remove("online", "offline");
+      if (online === true) pill.classList.add("online");
+      if (online === false) pill.classList.add("offline");
+      label.textContent = text;
+    }
+
+    function extractYouTubeId(input) {
+      if (!input) return null;
+      const trimmed = input.trim();
+
+      // กรณีวางเฉพาะ Video ID 11 ตัวอักษร
+      if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
+        return trimmed;
+      }
+
+      // แปลงให้เป็น URL มาตรฐาน
+      let url;
+      try {
+        url = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
+      } catch {
+        return null;
+      }
+
+      const host = url.hostname.replace(/^www\./, "").replace(/^m\./, "");
+
+      // youtu.be/VIDEO_ID
+      if (host === "youtu.be") {
+        const id = url.pathname.split("/").filter(Boolean)[0];
+        return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+      }
+
+      // youtube.com / music.youtube.com
+      if (host === "youtube.com" || host === "music.youtube.com") {
+        // /watch?v=VIDEO_ID
+        const vParam = url.searchParams.get("v");
+        if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) {
+          return vParam;
+        }
+        // /shorts/VIDEO_ID, /embed/VIDEO_ID, /live/VIDEO_ID
+        const segments = url.pathname.split("/").filter(Boolean);
+        if (segments.length >= 2 && ["shorts", "embed", "live"].includes(segments[0])) {
+          const id = segments[1];
+          return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+        }
+      }
+
+      return null;
+    }
+
+    async function fetchVideoTitle(videoId) {
+      try {
+        const res = await fetch(
+          `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`
+        );
+        if (!res.ok) throw new Error("oEmbed failed");
+        const data = await res.json();
+        return data.title || `YouTube Video (${videoId})`;
+      } catch {
+        return `วิดีโอ YouTube (${videoId})`;
+      }
+    }
+
+    function getThumbnailUrl(videoId) {
+      return `https://img.youtube.com/vi/${videoId}/mqdefault.jpg`;
+    }
+
+    // เริ่มต้น Firebase
+    function initFirebase() {
+      if (isPlaceholderConfig) {
+        setConnectionStatus(false, "รอตั้งค่า Firebase");
+        return;
+      }
+
+      try {
+        firebase.initializeApp(firebaseConfig);
+        db = firebase.database();
+        queueRef = db.ref("jukebox/queue");
+        nowPlayingRef = db.ref("jukebox/nowPlaying");
+
+        // ตรวจสอบสถานะการเชื่อมต่อ
+        db.ref(".info/connected").on("value", (snap) => {
+          if (snap.val() === true) {
+            setConnectionStatus(true, "ซิงค์เรียลไทม์แล้ว");
+          } else {
+            setConnectionStatus(false, "ขาดการเชื่อมต่อ");
+          }
+        });
+
+        // ฟังการเปลี่ยนแปลงของคิวเพลง
+        queueRef.orderByChild("addedAt").on("value", (snap) => {
+          const list = [];
+          snap.forEach((child) => {
+            list.push({ key: child.key, ...child.val() });
+          });
+          currentQueue = list;
+          if (isGuestMode) {
+            renderGuestQueue();
+          } else {
+            renderHostQueue();
+            updateHostOverlay();
+          }
+        });
+
+        // ฟังเพลงที่กำลังเล่น
+        nowPlayingRef.on("value", (snap) => {
+          currentNowPlaying = snap.val();
+          if (isGuestMode) {
+            renderGuestNowPlaying();
+          } else {
+            renderHostNowPlaying();
+            updateHostOverlay();
+          }
+        });
+      } catch (err) {
+        console.error("Firebase init error:", err);
+        setConnectionStatus(false, "เชื่อมต่อไม่สำเร็จ");
+        showToast("ไม่สามารถเชื่อมต่อ Firebase ได้ กรุณาตรวจสอบ Config", "error");
+      }
+    }
+
+    // ===========================
+    // โหมดหน้าจอหลัก (HOST MODE)
+    // ===========================
+    function initHostMode() {
+      document.getElementById("host-view").classList.remove("hidden");
+
+      // สร้าง URL สำหรับ Guest Mode และ QR Code
+      const guestUrl = new URL(window.location.href);
+      guestUrl.searchParams.set("mode", "guest");
+      guestUrl.hash = "";
+      const guestUrlString = guestUrl.toString();
+
+      document.getElementById("guest-url-display").textContent = guestUrlString;
+      const qrEl = document.getElementById("qrcode");
+      qrEl.innerHTML = "";
+      new QRCode(qrEl, {
+        text: guestUrlString,
+        width: 132,
+        height: 132,
+        colorDark: "#0b0d14",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.M
+      });
+
+      // โหลด YouTube IFrame Player API
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+
+      // ปุ่มควบคุม
+      document.getElementById("btn-start-host").addEventListener("click", startHostPlayback);
+      document.getElementById("btn-skip").addEventListener("click", () => playNextFromQueue(true));
+      document.getElementById("btn-play-next-manual").addEventListener("click", () => {
+        hostStarted = true;
+        playNextFromQueue(false);
+      });
+      document.getElementById("btn-clear-queue").addEventListener("click", clearAllQueue);
+    }
+
+    // YouTube IFrame API callback
+    window.onYouTubeIframeAPIReady = function () {
+      if (isGuestMode) return;
+      ytPlayer = new YT.Player("yt-player", {
+        width: "100%",
+        height: "100%",
+        playerVars: {
+          autoplay: 1,
+          controls: 1,
+          rel: 0,
+          modestbranding: 1,
+          playsinline: 1
+        },
+        events: {
+          onReady: () => {
+            ytReady = true;
+            updateHostOverlay();
+          },
+          onStateChange: (event) => {
+            if (event.data === YT.PlayerState.ENDED) {
+              // เพลงจบ -> เล่นเพลงถัดไปและลบออกจากคิวอัตโนมัติ
+              playNextFromQueue(false);
+            }
+          },
+          onError: (e) => {
+            console.warn("YouTube Player error:", e.data);
+            showToast("วิดีโอนี้เล่นไม่ได้ ข้ามไปเพลงถัดไปอัตโนมัติ", "error");
+            setTimeout(() => playNextFromQueue(false), 1200);
+          }
+        }
+      });
+    };
+
+    function startHostPlayback() {
+      hostStarted = true;
+      document.getElementById("player-overlay").classList.add("hidden");
+
+      if (currentNowPlaying && currentNowPlaying.videoId) {
+        loadVideoOnPlayer(currentNowPlaying.videoId);
+      } else if (currentQueue.length > 0) {
+        playNextFromQueue(false);
+      } else {
+        showToast("ปลดล็อกเสียงแล้ว! รอเพลงแรกจากผู้สแกน QR", "success");
+      }
+    }
+
+    function loadVideoOnPlayer(videoId) {
+      if (!ytReady || !ytPlayer) return;
+      ytPlayer.loadVideoById(videoId);
+      ytPlayer.playVideo();
+    }
+
+    async function playNextFromQueue(isManualSkip) {
+      if (!db || isAdvancing) return;
+      isAdvancing = true;
+
+      try {
+        if (currentQueue.length === 0) {
+          await nowPlayingRef.set(null);
+          if (ytReady && ytPlayer) ytPlayer.stopVideo();
+          if (isManualSkip) showToast("ไม่มีเพลงถัดไปในคิวแล้ว", "info");
+          return;
+        }
+
+        const nextSong = currentQueue[0];
+        // ตั้งค่า nowPlaying และลบเพลงนี้ออกจากคิว
+        await nowPlayingRef.set({
+          videoId: nextSong.videoId,
+          title: nextSong.title,
+          requester: nextSong.requester || "",
+          addedAt: nextSong.addedAt || Date.now()
+        });
+        await queueRef.child(nextSong.key).remove();
+
+        if (hostStarted) {
+          document.getElementById("player-overlay").classList.add("hidden");
+          loadVideoOnPlayer(nextSong.videoId);
+        }
+      } catch (err) {
+        console.error("playNextFromQueue error:", err);
+        showToast("เกิดข้อผิดพลาดในการเปลี่ยนเพลง", "error");
+      } finally {
+        isAdvancing = false;
+      }
+    }
+
+    async function removeSong(key) {
+      if (!queueRef) return;
+      try {
+        await queueRef.child(key).remove();
+        showToast("ลบเพลงออกจากคิวแล้ว", "info");
+      } catch (err) {
+        console.error(err);
+        showToast("ไม่สามารถลบเพลงได้", "error");
+      }
+    }
+
+    async function clearAllQueue() {
+      if (!queueRef) return;
+      try {
+        await queueRef.remove();
+        showToast("ล้างคิวเพลงทั้งหมดแล้ว", "info");
+      } catch (err) {
+        console.error(err);
+        showToast("ไม่สามารถล้างคิวได้", "error");
+      }
+    }
+
+    function updateHostOverlay() {
+      const overlay = document.getElementById("player-overlay");
+      const title = document.getElementById("overlay-title");
+      const desc = document.getElementById("overlay-desc");
+      const btn = document.getElementById("btn-start-host");
+
+      if (!hostStarted) {
+        overlay.classList.remove("hidden");
+        if (currentNowPlaying || currentQueue.length > 0) {
+          title.textContent = "มีเพลงรอเล่นอยู่!";
+          desc.textContent = "แตะปุ่มด้านล่างเพื่อปลดล็อก Autoplay บนแท็บเล็ตและเริ่มเล่นทันที";
+          btn.textContent = "▶ เริ่มเล่นเพลงแรก";
+        } else {
+          title.textContent = "พร้อมเปิดเพลงแล้ว!";
+          desc.textContent = "แตะปุ่มเพื่อปลดล็อก Autoplay หรือสแกน QR Code ด้านขวาเพื่อเพิ่มเพลงแรก";
+          btn.textContent = "▶ ปลดล็อกเครื่องเล่น";
+        }
+      } else if (!currentNowPlaying && currentQueue.length === 0) {
+        overlay.classList.remove("hidden");
+        title.textContent = "ยังไม่มีเพลงในคิว 🎵";
+        desc.textContent = "สแกน QR Code ด้านขวาเพื่อเพิ่มเพลง เมื่อมีเพลงเข้าคิวจะเล่นอัตโนมัติทันที";
+        btn.textContent = "▶ พร้อมเล่นเพลง";
+      } else {
+        overlay.classList.add("hidden");
+        // ถ้าปลดล็อกแล้วและว่างอยู่ แต่มีเพลงใหม่เข้ามา -> เล่นอัตโนมัติทันที
+        if (!currentNowPlaying && currentQueue.length > 0 && ytReady) {
+          playNextFromQueue(false);
+        }
+      }
+    }
+
+    function renderHostNowPlaying() {
+      const titleEl = document.getElementById("host-now-title");
+      const metaEl = document.getElementById("host-now-meta");
+      const skipBtn = document.getElementById("btn-skip");
+
+      if (currentNowPlaying && currentNowPlaying.videoId) {
+        titleEl.textContent = currentNowPlaying.title || `YouTube (${currentNowPlaying.videoId})`;
+        metaEl.textContent = currentNowPlaying.requester
+          ? `ขอโดย: ${currentNowPlaying.requester}`
+          : "ไม่ระบุชื่อผู้ขอ";
+        skipBtn.disabled = false;
+      } else {
+        titleEl.textContent = "ยังไม่มีเพลงกำลังเล่น";
+        metaEl.textContent = "สแกน QR Code เพื่อเพิ่มเพลงเข้าคิว";
+        skipBtn.disabled = true;
+      }
+    }
+
+    function renderHostQueue() {
+      const listEl = document.getElementById("host-queue-list");
+      const countEl = document.getElementById("host-queue-count");
+      const clearBtn = document.getElementById("btn-clear-queue");
+
+      countEl.textContent = currentQueue.length;
+      clearBtn.classList.toggle("hidden", currentQueue.length === 0);
+
+      if (currentQueue.length === 0) {
+        listEl.innerHTML = `<div class="empty-state">ยังไม่มีเพลงในคิว<br />สแกน QR Code เพื่อขอเพลงได้เลย</div>`;
+        return;
+      }
+
+      listEl.innerHTML = currentQueue
+        .map(
+          (song, idx) => `
+        <div class="queue-item">
+          <div class="queue-index">${idx + 1}</div>
+          <img class="queue-thumb" src="${getThumbnailUrl(song.videoId)}" alt="" loading="lazy" />
+          <div class="queue-text">
+            <div class="queue-song-title">${escapeHtml(song.title)}</div>
+            <div class="queue-requester">${song.requester ? `ขอโดย: ${escapeHtml(song.requester)}` : "ไม่ระบุชื่อ"}</div>
+          </div>
+          <div class="queue-actions">
+            <button class="btn btn-danger-ghost" onclick="removeSong('${escapeHtml(song.key)}')" aria-label="ลบเพลง">
+              ลบ
+            </button>
+          </div>
+        </div>
+      `
+        )
+        .join("");
+    }
+
+    // ===========================
+    // โหมดมือถือคนสแกน (GUEST MODE)
+    // ===========================
+    function initGuestMode() {
+      document.getElementById("guest-view").classList.remove("hidden");
+
+      const form = document.getElementById("guest-form");
+      const urlInput = document.getElementById("input-url");
+      const nameInput = document.getElementById("input-name");
+      const submitBtn = document.getElementById("btn-add-song");
+
+      // จำชื่อผู้ขอเพลงล่าสุดไว้ในเครื่องมือถือ
+      const savedName = localStorage.getItem("pq_guest_name");
+      if (savedName) nameInput.value = savedName;
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        if (!queueRef) {
+          showToast("ยังไม่ได้ตั้งค่า Firebase กรุณาแจ้งผู้ดูแลเครื่องหลัก", "error");
+          return;
+        }
+
+        const rawUrl = urlInput.value.trim();
+        const requester = nameInput.value.trim();
+        const videoId = extractYouTubeId(rawUrl);
+
+        if (!videoId) {
+          showToast("ลิงก์ YouTube ไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง", "error");
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "กำลังเพิ่มเพลง...";
+
+        try {
+          if (requester) {
+            localStorage.setItem("pq_guest_name", requester);
+          }
+
+          const title = await fetchVideoTitle(videoId);
+          await queueRef.push({
+            videoId,
+            title,
+            requester,
+            addedAt: firebase.database.ServerValue.TIMESTAMP
+          });
+
+          urlInput.value = "";
+          showToast("เพิ่มเพลงเข้าคิวสำเร็จ! 🎉", "success");
+        } catch (err) {
+          console.error("Add song error:", err);
+          showToast("เพิ่มเพลงไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", "error");
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "➕ เพิ่มเพลงเข้าคิว";
+        }
+      });
+    }
+
+    function renderGuestNowPlaying() {
+      const section = document.getElementById("guest-now-section");
+      if (!currentNowPlaying || !currentNowPlaying.videoId) {
+        section.classList.add("hidden");
+        return;
+      }
+
+      section.classList.remove("hidden");
+      document.getElementById("guest-now-thumb").src = getThumbnailUrl(currentNowPlaying.videoId);
+      document.getElementById("guest-now-title").textContent =
+        currentNowPlaying.title || `YouTube (${currentNowPlaying.videoId})`;
+      document.getElementById("guest-now-requester").textContent = currentNowPlaying.requester
+        ? `ขอโดย: ${currentNowPlaying.requester}`
+        : "";
+    }
+
+    function renderGuestQueue() {
+      const listEl = document.getElementById("guest-queue-list");
+      const countEl = document.getElementById("guest-queue-count");
+
+      countEl.textContent = currentQueue.length;
+
+      if (currentQueue.length === 0) {
+        listEl.innerHTML = `<div class="empty-state">ยังไม่มีเพลงในคิว เป็นคนแรกที่ขอเพลงเลย!</div>`;
+        return;
+      }
+
+      listEl.innerHTML = currentQueue
+        .map(
+          (song, idx) => `
+        <div class="queue-item">
+          <div class="queue-index">${idx + 1}</div>
+          <img class="queue-thumb" src="${getThumbnailUrl(song.videoId)}" alt="" loading="lazy" />
+          <div class="queue-text">
+            <div class="queue-song-title">${escapeHtml(song.title)}</div>
+            <div class="queue-requester">${song.requester ? `ขอโดย: ${escapeHtml(song.requester)}` : "ไม่ระบุชื่อ"}</div>
+          </div>
+        </div>
+      `
+        )
+        .join("");
+    }
+
+    // เริ่มทำงาน
+    if (isGuestMode) {
+      initGuestMode();
+    } else {
+      initHostMode();
+    }
+    initFirebase();
+  </script>
+</body>
+</html>
